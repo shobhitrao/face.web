@@ -403,10 +403,15 @@
     },
 
     // Compute live ASCII luminance & glyph index for an eye cell purely via ASCII structure
-    evaluateEyeCell(i, origLum) {
+    evaluateEyeCell(i, origLum, origIdx) {
       const u = eyeU[i];
       const v = eyeV[i];
       const b = this.blink;
+
+      // When eyes are open, preserve the authentic photo eye pixels faithfully!
+      if (b <= 0.02) {
+        return { lum: origLum, idx: origIdx, shimmer: 0, isLidSkin: false };
+      }
 
       // Curved almond eyelid sweep boundaries (gently curved downward crescent at closed)
       const lidTop = -1.06 + b * 1.76; // sweeps smoothly top -> lower-middle crescent
@@ -424,9 +429,8 @@
       }
 
       // 2) Graceful dark eyelash crescent along the moving eyelid edge
-      if (b > 0.05 && v <= lidTop + 0.18) {
+      if (v <= lidTop + 0.18) {
         const edgeDist = Math.abs(v - lidTop) / 0.185;
-        // Crisp dark lash arc that preserves the natural almond eye curve when closed
         const lashLum = 8 + edgeDist * edgeDist * 42;
         return { lum: lashLum, shimmer: 0, isLidSkin: false };
       }
@@ -436,50 +440,10 @@
         return { lum: clamp(lidSkinLum * 0.90, 58, 185), shimmer: 0, isLidSkin: true };
       }
 
-      // 4) Open eye region: original eye ASCII + smooth cursor-tracked iris/catchlight shift
-      let lum = origLum;
-      const gx = this.gazeX;
-      const gy = this.gazeY;
-
-      // Resting iris center in normalized almond coords
-      const restU = -0.05;
-      const restV = -0.04;
-      const irisRU = 0.42;
-      const irisRV = 0.66;
-
-      const dRest = Math.hypot((u - restU) / irisRU, (v - restV) / irisRV);
-      const dNew  = Math.hypot((u - (restU + gx)) / irisRU, (v - (restV + gy)) / irisRV);
-
-      const mRest = 1 - smoothstep(0.55, 1.15, dRest);
-      const mNew  = 1 - smoothstep(0.55, 1.15, dNew);
-
-      // Transfer iris darkness cleanly from resting position to live gaze position
-      // (At gx=0, gy=0 -> mRest === mNew, preserving the reference eye 100% identically!)
-      const deltaIris = mNew - mRest;
-      lum -= deltaIris * 128;
-
-      // Subtle sclera luminance balance where iris vacated
-      if (deltaIris < -0.08) {
-        lum = Math.max(lum, 138 + (-deltaIris) * 58);
-      }
-
-      // Delicate specular white catchlight moving softly with her iris
-      const catchU = restU + gx + 0.18;
-      const catchV = restV + gy - 0.22;
-      const dCatch = Math.hypot((u - catchU) / 0.25, (v - catchV) / 0.36);
-      const catchAmt = (1 - smoothstep(0.0, 1.0, dCatch)) * (1 - b);
-
-      // Delicate white shimmer along eye catchlight & inner eye highlight
-      const shimmerStrength = catchAmt * (0.28 + 0.14 * this.shimmerPulse);
-      lum += catchAmt * (24 + 10 * this.shimmerPulse);
-
-      // Soft upper-lid ambient shadow when eyelid is partially closing
-      if (b > 0.05) {
-        const shadowNearLid = 1 - smoothstep(0.18, 0.56, v - lidTop);
-        lum *= (1 - shadowNearLid * 0.35 * b);
-      }
-
-      return { lum: clamp(lum, 0, 255), shimmer: shimmerStrength, isLidSkin: false };
+      // 4) Soft upper-lid ambient shadow on the visible photo eye while blinking
+      const shadowNearLid = 1 - smoothstep(0.18, 0.56, v - lidTop);
+      const lum = clamp(origLum * (1 - shadowNearLid * 0.35 * b), 0, 255);
+      return { lum, shimmer: 0, isLidSkin: false };
     }
   };
 
@@ -763,9 +727,11 @@
         px += faceBreathX;
         py += faceBreathY;
         if (elapsed >= tLock) {
-          const res = eyeSystem.evaluateEyeCell(i, lum);
+          const res = eyeSystem.evaluateEyeCell(i, lum, charIdx);
           lum = res.lum;
-          if (lum < 14) {
+          if (res.idx !== undefined) {
+            charIdx = res.idx;
+          } else if (lum < 14) {
             charIdx = 0;
           } else if (res.isLidSkin) {
             const lidStep = clamp(Math.floor(((lum - 48) / 172) * (LID_SKIN_RAMP.length - 1)), 0, LID_SKIN_RAMP.length - 1);

@@ -166,8 +166,8 @@ def main():
     alpha_arr = np.array(alpha_img, dtype=float)
     gray_img = rgb_img.convert('L')
     raw_arr = np.array(gray_img, dtype=float)
-    sm_arr = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=1.1)), dtype=float)
-    wide_blur = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=8.0)), dtype=float)
+    sm_arr = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=0.9)), dtype=float)
+    wide_blur = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=9.0)), dtype=float)
     detail_arr = raw_arr - wide_blur
 
     RAMP = " .,:;-~=+*!?#%@08&$"
@@ -219,22 +219,16 @@ def main():
             if cell_alpha < 35 and region not in (R_EYE_L, R_EYE_R):
                 continue
 
-            base_v = 0.62 * val_raw + 0.38 * val_sm
+            base_v = 0.72 * val_raw + 0.28 * val_sm
             if region == R_FACE:
-                # Smooth natural portrait shading: avoid clipping nose/under-eye skin to blinding white
-                v = (base_v - 14.0) * 1.02 + val_det * 0.55
-                v = min(210.0, max(24.0, v))
+                # Natural photographic face tone curve: crisp eyebrows/lips/trishul, smooth skin (no white T-bar)
+                v = (base_v - 20.0) * 1.12 + val_det * 0.72
+                v = min(220.0, max(22.0, v))
                 threshold = 10.0
             elif region in (R_EYE_L, R_EYE_R):
-                # Sculpt clear almond eye: subtle bright sclera corners around a crisp dark iris
-                u_n, v_n = extra['u'], extra['v']
-                d_iris = math.hypot((u_n + 0.04) / 0.42, (v_n + 0.04) / 0.68)
-                if d_iris < 0.85:
-                    v = 22.0  # dark crisp pupil/iris
-                elif abs(v_n) > 0.78:
-                    v = 48.0  # upper/lower lash contour
-                else:
-                    v = 158.0  # soft sclera white on sides of iris
+                # Keep real photo pixels for the eyes with clean micro-contrast so eyes look completely natural!
+                v = (base_v - 18.0) * 1.15 + val_det * 0.65
+                v = min(200.0, max(18.0, v))
                 threshold = -1.0
             elif region == R_HAND:
                 v = (base_v - 26.0) * 1.15 + val_det * 0.90
