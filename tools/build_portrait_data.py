@@ -7,8 +7,8 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 IMG_PATH = os.path.join(BASE_DIR, 'tools', 'sticker.webp')
 OUT_JS = os.path.join(BASE_DIR, 'portrait-data.js')
 
-COLS = 240
-ROWS = 104
+COLS = 280
+ROWS = 122
 W, H = 1024, 576
 CW = W / COLS
 CH = H / ROWS
@@ -139,8 +139,8 @@ BODY_POLY = [
     (732, 576), (294, 576), (318, 452), (354, 388), (388, 304), (422, 286)
 ]
 
-EYE_L = {'cx': 497.0, 'cy': 130.5, 'rx': 17.0, 'ry': 9.0, 'tilt': -0.05}
-EYE_R = {'cx': 560.0, 'cy': 133.5, 'rx': 17.0, 'ry': 9.0, 'tilt': 0.03}
+EYE_L = {'cx': 496.5, 'cy': 131.5, 'rx': 16.0, 'ry': 7.5, 'tilt': -0.05}
+EYE_R = {'cx': 560.0, 'cy': 134.5, 'rx': 16.0, 'ry': 7.5, 'tilt': 0.03}
 FACE_CENTER = (528.0, 146.0)
 
 
@@ -166,8 +166,8 @@ def main():
     alpha_arr = np.array(alpha_img, dtype=float)
     gray_img = rgb_img.convert('L')
     raw_arr = np.array(gray_img, dtype=float)
-    sm_arr = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=1.3)), dtype=float)
-    wide_blur = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=10.0)), dtype=float)
+    sm_arr = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=1.1)), dtype=float)
+    wide_blur = np.array(gray_img.filter(ImageFilter.GaussianBlur(radius=8.0)), dtype=float)
     detail_arr = raw_arr - wide_blur
 
     RAMP = " .,:;-~=+*!?#%@08&$"
@@ -219,27 +219,34 @@ def main():
             if cell_alpha < 35 and region not in (R_EYE_L, R_EYE_R):
                 continue
 
-            base_v = 0.55 * val_raw + 0.45 * val_sm
+            base_v = 0.62 * val_raw + 0.38 * val_sm
             if region == R_FACE:
-                v = (base_v - 26.0) * 1.38 + val_det * 1.25
-                v = min(255.0, max(16.0, v))
-                v = (v / 255.0) ** 0.86 * 255.0
-                threshold = 12.0
+                # Smooth natural portrait shading: avoid clipping nose/under-eye skin to blinding white
+                v = (base_v - 14.0) * 1.02 + val_det * 0.55
+                v = min(210.0, max(24.0, v))
+                threshold = 10.0
             elif region in (R_EYE_L, R_EYE_R):
-                v = (base_v - 34.0) * 1.52 + val_det * 0.9
-                v = min(255.0, max(0.0, v))
+                # Sculpt clear almond eye: subtle bright sclera corners around a crisp dark iris
+                u_n, v_n = extra['u'], extra['v']
+                d_iris = math.hypot((u_n + 0.04) / 0.42, (v_n + 0.04) / 0.68)
+                if d_iris < 0.85:
+                    v = 22.0  # dark crisp pupil/iris
+                elif abs(v_n) > 0.78:
+                    v = 48.0  # upper/lower lash contour
+                else:
+                    v = 158.0  # soft sclera white on sides of iris
                 threshold = -1.0
             elif region == R_HAND:
-                v = (base_v - 34.0) * 1.36 + val_det * 1.25
-                v = min(238.0, max(14.0, v))
+                v = (base_v - 26.0) * 1.15 + val_det * 0.90
+                v = min(210.0, max(18.0, v))
                 threshold = 12.0
             elif region == R_BODY:
-                v = (base_v - 18.0) * 1.10 + val_det * 1.40
-                v = min(232.0, max(14.0, v))
+                v = (base_v - 16.0) * 1.02 + val_det * 1.15
+                v = min(215.0, max(16.0, v))
                 threshold = 10.0
             else:
-                v = (base_v - 4.0) * 1.12 + max(0.0, val_det) * 1.55
-                v = min(195.0, max(0.0, v))
+                v = (base_v - 4.0) * 1.08 + max(0.0, val_det) * 1.35
+                v = min(185.0, max(0.0, v))
                 threshold = 8.0
 
             if v < threshold:
@@ -273,7 +280,7 @@ def main():
                 extra['edge'] = is_edge
 
             idx = 0 if v < 10 else min(len(RAMP) - 1, max(1, int((v / 255.0) ** 0.90 * (len(RAMP) - 1))))
-            lum = int(min(255, 0 if v < 10 else (46 + v * 0.82)))
+            lum = int(min(255, 0 if v < 10 else (44 + v * 0.80)))
 
             if region in (R_EYE_L, R_EYE_R):
                 u_int = int(round(extra['u'] * 100))
@@ -300,7 +307,7 @@ def main():
     }
 
     with open(OUT_JS, 'w', encoding='utf-8') as f:
-        f.write('// Auto-generated from centered sticker portrait (240x104 grid)\n')
+        f.write('// Auto-generated from centered sticker portrait (280x122 grid)\n')
         f.write('window.PORTRAIT_DATA = ')
         json.dump(payload, f, separators=(',', ':'))
         f.write(';\n')

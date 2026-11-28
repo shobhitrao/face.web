@@ -470,8 +470,8 @@
       const catchAmt = (1 - smoothstep(0.0, 1.0, dCatch)) * (1 - b);
 
       // Delicate white shimmer along eye catchlight & inner eye highlight
-      const shimmerStrength = catchAmt * (0.72 + 0.28 * this.shimmerPulse);
-      lum += catchAmt * (64 + 28 * this.shimmerPulse);
+      const shimmerStrength = catchAmt * (0.28 + 0.14 * this.shimmerPulse);
+      lum += catchAmt * (24 + 10 * this.shimmerPulse);
 
       // Soft upper-lid ambient shadow when eyelid is partially closing
       if (b > 0.05) {
@@ -904,8 +904,8 @@
       bucketY[bIdx][pos] = sy;
 
       // Subtle glow contribution for brightest highlights & shimmering eyes
-      if (lum > 186 || extraGlow > 0.14) {
-        const gStrength = clamp(((lum - 180) / 75) * 0.55 + extraGlow, 0.1, 1.0);
+      if (lum > 204 || extraGlow > 0.20) {
+        const gStrength = clamp(((lum - 196) / 60) * 0.45 + extraGlow, 0.08, 0.85);
         glowChar[glowCnt] = charIdx;
         glowX[glowCnt] = sx;
         glowY[glowCnt] = sy;
@@ -1030,7 +1030,7 @@
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.28;
+      ctx.globalAlpha = 0.16;
       if ('filter' in ctx) {
         ctx.filter = 'blur(3.5px)';
       }
